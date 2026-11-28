@@ -33,6 +33,14 @@ set `rbac_authorization_enabled = false`; set `public_network_access_enabled = f
 endpoint for full isolation. Perimeter/observability compose via the `diagnostic-settings` (ship vault
 logs to Log Analytics) and `network-security-perimeter` modules. The resource group is passed by id.
 
+Every argument and block of `azurerm_key_vault` can be set through an input; nothing is left out.
+Certificate contacts are not part of the vault in azurerm 5: set them with the separate
+`azurerm_key_vault_certificate_contacts` resource.
+
+**Timeouts:** each vault entry takes `timeouts` (`create`, `read`, `update`, `delete`, for example
+`"45m"`). Every key is optional with no default, so the provider's own default applies unless you
+set one.
+
 > Purge protection prevents deleting a vault for the soft-delete retention period. It defaults **on**;
 > set it to `false` for disposable/test vaults (as the examples do) so they can be torn down.
 
@@ -41,7 +49,7 @@ logs to Log Analytics) and `network-security-perimeter` modules. The resource gr
 ```hcl
 module "keyvault" {
   source  = "libre-devops/keyvault/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids["rg-ldo-uks-prd-001"]
   location          = "uksouth"
@@ -58,12 +66,33 @@ module "keyvault" {
 }
 ```
 
+## Upgrading from 4.x
+
+Version 5 of this module requires azurerm `>= 5.0.0, < 6.0.0`. No input is renamed or removed, so a
+4.x call works unchanged: there is nothing a caller must change.
+
+azurerm 5 removed `enable_rbac_authorization` and the inline `contact` block from
+`azurerm_key_vault`, and made `rbac_authorization_enabled` required. The 4.x module already took
+`rbac_authorization_enabled` and never exposed `contact`, so the inputs stay as they were. The
+default for `rbac_authorization_enabled` stays `true` (RBAC authorization), and the module always
+passes it, so azurerm's new requirement is met without a caller setting it; an explicit `null` also
+means `true`. Vaults that relied on the inline `contact` block need the separate
+`azurerm_key_vault_certificate_contacts` resource.
+
+The module now checks `network_acls.bypass` against the values azurerm accepts (`AzureServices` or
+`None`); azurerm rejected anything else already, so no working 4.x call is affected. The one new
+input is optional: `key_vaults[*].timeouts`.
+
+azurerm 5 also registers no resource providers by default. The subscription needs
+`Microsoft.KeyVault` registered; list it in the provider's `resource_providers_to_register`, as the
+examples do.
+
 ## Examples
 
 - [`examples/minimal`](./examples/minimal) - a single vault with the secure defaults.
-- [`examples/complete`](./examples/complete) - two vaults (one RBAC with a network allow-list and disk
-  encryption, one using legacy access policies), with both vaults' logs shipped to a Log Analytics
-  workspace via the `diagnostic-settings` module.
+- [`examples/complete`](./examples/complete) - two vaults (one RBAC with a network allow-list, disk
+  encryption and timeouts, one using legacy access policies), with both vaults' logs shipped to a Log
+  Analytics workspace via the `diagnostic-settings` module.
 
 ## Developing
 
@@ -74,7 +103,8 @@ just with `brew install just`, or `uv tool add rust-just` then `uv run just <rec
 
 Run `just` to list recipes: `just update-ldo-pwsh` (install or force-update LibreDevOpsHelpers from
 PSGallery), `just validate`, `just scan` (Trivy only), `just pwsh-analyze` (PSScriptAnalyzer only),
-`just plan`, `just apply`, `just destroy`, `just e2e`, `just test`, and `just docs` (the
+`just schema-coverage` (every provider argument and block exposed; needs uv), `just plan`,
+`just apply`, `just destroy`, `just e2e`, `just test`, and `just docs` (the
 plan/apply/destroy recipes mirror the action, including the storage firewall dance; `just e2e`
 applies an example then always destroys it, defaulting to `minimal`, so nothing is left running).
 Releasing is also `just`:
@@ -106,15 +136,15 @@ The Requirements, Providers, Inputs, Outputs, and Resources below are generated 
 ## Requirements
 
 | Name | Version |
-|------|---------|
+| ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.9.0, < 2.0.0 |
-| <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) | >= 4.0.0, < 5.0.0 |
+| <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) | >= 5.0.0, < 6.0.0 |
 
 ## Providers
 
 | Name | Version |
-|------|---------|
-| <a name="provider_azurerm"></a> [azurerm](#provider\_azurerm) | >= 4.0.0, < 5.0.0 |
+| ---- | ------- |
+| <a name="provider_azurerm"></a> [azurerm](#provider\_azurerm) | >= 5.0.0, < 6.0.0 |
 
 ## Modules
 
@@ -123,15 +153,15 @@ No modules.
 ## Resources
 
 | Name | Type |
-|------|------|
+| ---- | ---- |
 | [azurerm_key_vault.this](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/key_vault) | resource |
 | [azurerm_client_config.current](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/client_config) | data source |
 
 ## Inputs
 
 | Name | Description | Type | Default | Required |
-|------|-------------|------|---------|:--------:|
-| <a name="input_key_vaults"></a> [key\_vaults](#input\_key\_vaults) | Key vaults to create, keyed by vault name. Secure defaults: RBAC authorization on (assign roles<br/>rather than access policies), purge protection on, a 90 day soft-delete window, and a deny-by-default<br/>network ACL (public endpoint reachable only from allow-listed IPs/subnets, Azure services bypass).<br/><br/>Set rbac\_authorization\_enabled = false to use legacy access\_policies. Set public\_network\_access\_enabled<br/>= false and add a private endpoint separately for full isolation. NOTE: purge protection prevents<br/>deletion for the soft-delete retention period, so disposable/test vaults should set it to false. | <pre>map(object({<br/>    sku_name                        = optional(string, "standard")<br/>    rbac_authorization_enabled      = optional(bool, true)<br/>    purge_protection_enabled        = optional(bool, true)<br/>    soft_delete_retention_days      = optional(number, 90)<br/>    public_network_access_enabled   = optional(bool, true)<br/>    enabled_for_deployment          = optional(bool, false)<br/>    enabled_for_disk_encryption     = optional(bool, false)<br/>    enabled_for_template_deployment = optional(bool, false)<br/><br/>    network_acls = optional(object({<br/>      default_action             = optional(string, "Deny")<br/>      bypass                     = optional(string, "AzureServices")<br/>      ip_rules                   = optional(list(string), [])<br/>      virtual_network_subnet_ids = optional(list(string), [])<br/>    }), {})<br/><br/>    access_policies = optional(list(object({<br/>      object_id               = string<br/>      tenant_id               = optional(string)<br/>      application_id          = optional(string)<br/>      key_permissions         = optional(list(string), [])<br/>      secret_permissions      = optional(list(string), [])<br/>      certificate_permissions = optional(list(string), [])<br/>      storage_permissions     = optional(list(string), [])<br/>    })), [])<br/>  }))</pre> | `{}` | no |
+| ---- | ----------- | ---- | ------- | :------: |
+| <a name="input_key_vaults"></a> [key\_vaults](#input\_key\_vaults) | Key vaults to create, keyed by vault name. Secure defaults: RBAC authorization on (assign roles<br/>rather than access policies), purge protection on, a 90 day soft-delete window, and a deny-by-default<br/>network ACL (public endpoint reachable only from allow-listed IPs/subnets, Azure services bypass).<br/><br/>Set rbac\_authorization\_enabled = false to use legacy access\_policies. Set public\_network\_access\_enabled<br/>= false and add a private endpoint separately for full isolation. NOTE: purge protection prevents<br/>deletion for the soft-delete retention period, so disposable/test vaults should set it to false.<br/><br/>rbac\_authorization\_enabled is required by azurerm 5; it defaults to true here, and null also<br/>means true. network\_acls.bypass takes AzureServices (the default) or None, and default\_action<br/>takes Allow or Deny.<br/><br/>timeouts sets the vault's create, read, update and delete timeouts (for example "45m"). Each key<br/>left unset uses the provider's default. | <pre>map(object({<br/>    sku_name                        = optional(string, "standard")<br/>    rbac_authorization_enabled      = optional(bool, true)<br/>    purge_protection_enabled        = optional(bool, true)<br/>    soft_delete_retention_days      = optional(number, 90)<br/>    public_network_access_enabled   = optional(bool, true)<br/>    enabled_for_deployment          = optional(bool, false)<br/>    enabled_for_disk_encryption     = optional(bool, false)<br/>    enabled_for_template_deployment = optional(bool, false)<br/><br/>    network_acls = optional(object({<br/>      default_action             = optional(string, "Deny")<br/>      bypass                     = optional(string, "AzureServices")<br/>      ip_rules                   = optional(list(string), [])<br/>      virtual_network_subnet_ids = optional(list(string), [])<br/>    }), {})<br/><br/>    access_policies = optional(list(object({<br/>      object_id               = string<br/>      tenant_id               = optional(string)<br/>      application_id          = optional(string)<br/>      key_permissions         = optional(list(string), [])<br/>      secret_permissions      = optional(list(string), [])<br/>      certificate_permissions = optional(list(string), [])<br/>      storage_permissions     = optional(list(string), [])<br/>    })), [])<br/><br/>    timeouts = optional(object({<br/>      create = optional(string)<br/>      read   = optional(string)<br/>      update = optional(string)<br/>      delete = optional(string)<br/>    }), {})<br/>  }))</pre> | `{}` | no |
 | <a name="input_location"></a> [location](#input\_location) | Azure region for the key vaults. | `string` | n/a | yes |
 | <a name="input_resource_group_id"></a> [resource\_group\_id](#input\_resource\_group\_id) | Resource id of the resource group to create the key vaults in. The name and subscription are parsed from it (pass the rg module's ids output). | `string` | n/a | yes |
 | <a name="input_tags"></a> [tags](#input\_tags) | Tags to apply to the key vaults. | `map(string)` | `{}` | no |
@@ -140,7 +170,7 @@ No modules.
 ## Outputs
 
 | Name | Description |
-|------|-------------|
+| ---- | ----------- |
 | <a name="output_ids"></a> [ids](#output\_ids) | Map of key vault name to its resource id. |
 | <a name="output_ids_zipmap"></a> [ids\_zipmap](#output\_ids\_zipmap) | Map of key vault name to a { name, id } object, for passing where both are needed together. |
 | <a name="output_names"></a> [names](#output\_names) | The key vault names. |

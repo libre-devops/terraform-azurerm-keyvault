@@ -33,6 +33,14 @@ set `rbac_authorization_enabled = false`; set `public_network_access_enabled = f
 endpoint for full isolation. Perimeter/observability compose via the `diagnostic-settings` (ship vault
 logs to Log Analytics) and `network-security-perimeter` modules. The resource group is passed by id.
 
+Every argument and block of `azurerm_key_vault` can be set through an input; nothing is left out.
+Certificate contacts are not part of the vault in azurerm 5: set them with the separate
+`azurerm_key_vault_certificate_contacts` resource.
+
+**Timeouts:** each vault entry takes `timeouts` (`create`, `read`, `update`, `delete`, for example
+`"45m"`). Every key is optional with no default, so the provider's own default applies unless you
+set one.
+
 > Purge protection prevents deleting a vault for the soft-delete retention period. It defaults **on**;
 > set it to `false` for disposable/test vaults (as the examples do) so they can be torn down.
 
@@ -41,7 +49,7 @@ logs to Log Analytics) and `network-security-perimeter` modules. The resource gr
 ```hcl
 module "keyvault" {
   source  = "libre-devops/keyvault/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids["rg-ldo-uks-prd-001"]
   location          = "uksouth"
@@ -58,12 +66,33 @@ module "keyvault" {
 }
 ```
 
+## Upgrading from 4.x
+
+Version 5 of this module requires azurerm `>= 5.0.0, < 6.0.0`. No input is renamed or removed, so a
+4.x call works unchanged: there is nothing a caller must change.
+
+azurerm 5 removed `enable_rbac_authorization` and the inline `contact` block from
+`azurerm_key_vault`, and made `rbac_authorization_enabled` required. The 4.x module already took
+`rbac_authorization_enabled` and never exposed `contact`, so the inputs stay as they were. The
+default for `rbac_authorization_enabled` stays `true` (RBAC authorization), and the module always
+passes it, so azurerm's new requirement is met without a caller setting it; an explicit `null` also
+means `true`. Vaults that relied on the inline `contact` block need the separate
+`azurerm_key_vault_certificate_contacts` resource.
+
+The module now checks `network_acls.bypass` against the values azurerm accepts (`AzureServices` or
+`None`); azurerm rejected anything else already, so no working 4.x call is affected. The one new
+input is optional: `key_vaults[*].timeouts`.
+
+azurerm 5 also registers no resource providers by default. The subscription needs
+`Microsoft.KeyVault` registered; list it in the provider's `resource_providers_to_register`, as the
+examples do.
+
 ## Examples
 
 - [`examples/minimal`](./examples/minimal) - a single vault with the secure defaults.
-- [`examples/complete`](./examples/complete) - two vaults (one RBAC with a network allow-list and disk
-  encryption, one using legacy access policies), with both vaults' logs shipped to a Log Analytics
-  workspace via the `diagnostic-settings` module.
+- [`examples/complete`](./examples/complete) - two vaults (one RBAC with a network allow-list, disk
+  encryption and timeouts, one using legacy access policies), with both vaults' logs shipped to a Log
+  Analytics workspace via the `diagnostic-settings` module.
 
 ## Developing
 
@@ -74,7 +103,8 @@ just with `brew install just`, or `uv tool add rust-just` then `uv run just <rec
 
 Run `just` to list recipes: `just update-ldo-pwsh` (install or force-update LibreDevOpsHelpers from
 PSGallery), `just validate`, `just scan` (Trivy only), `just pwsh-analyze` (PSScriptAnalyzer only),
-`just plan`, `just apply`, `just destroy`, `just e2e`, `just test`, and `just docs` (the
+`just schema-coverage` (every provider argument and block exposed; needs uv), `just plan`,
+`just apply`, `just destroy`, `just e2e`, `just test`, and `just docs` (the
 plan/apply/destroy recipes mirror the action, including the storage firewall dance; `just e2e`
 applies an example then always destroys it, defaulting to `minimal`, so nothing is left running).
 Releasing is also `just`:

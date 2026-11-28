@@ -1,7 +1,9 @@
 # Key vaults keyed by name, with secure defaults: RBAC authorization on (not legacy access policies),
 # purge protection on, a 90 day soft-delete window, and a deny-by-default network ACL. tenant_id
-# defaults to the caller's tenant. Access policies (legacy) and certificate contacts are optional. The
-# resource group is passed by id and parsed.
+# defaults to the caller's tenant. Access policies (legacy) are optional; certificate contacts are the
+# separate azurerm_key_vault_certificate_contacts resource, since azurerm 5 removed the inline contact
+# block. The resource group is passed by id and parsed. Every vault takes a timeouts input; keys left
+# unset keep the provider default.
 locals {
   rg                  = provider::azurerm::parse_resource_id(var.resource_group_id)
   resource_group_name = local.rg.resource_group_name
@@ -21,6 +23,7 @@ resource "azurerm_key_vault" "this" {
   tenant_id = local.tenant_id
   sku_name  = each.value.sku_name
 
+  # Required in azurerm 5; the input defaults to true, so it never reaches the provider as null.
   rbac_authorization_enabled      = each.value.rbac_authorization_enabled
   purge_protection_enabled        = each.value.purge_protection_enabled
   soft_delete_retention_days      = each.value.soft_delete_retention_days
@@ -40,7 +43,9 @@ resource "azurerm_key_vault" "this" {
     }
   }
 
-  # Legacy access policies; only honoured when rbac_authorization_enabled is false.
+  # Legacy access policies; only honoured when rbac_authorization_enabled is false. access_policy is
+  # an attribute azurerm lets you write as blocks: with none given it stays unset (computed), so
+  # policies made by azurerm_key_vault_access_policy elsewhere are left alone.
   dynamic "access_policy" {
     for_each = each.value.access_policies
 
@@ -54,5 +59,11 @@ resource "azurerm_key_vault" "this" {
       storage_permissions     = access_policy.value.storage_permissions
     }
   }
-}
 
+  timeouts {
+    create = each.value.timeouts.create
+    read   = each.value.timeouts.read
+    update = each.value.timeouts.update
+    delete = each.value.timeouts.delete
+  }
+}

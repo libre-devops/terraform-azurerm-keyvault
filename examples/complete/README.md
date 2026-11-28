@@ -48,7 +48,7 @@ module "tags" {
 
 module "rg" {
   source  = "libre-devops/rg/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_groups = [{ name = local.rg_name, location = local.location, tags = module.tags.tags }]
 }
@@ -56,7 +56,7 @@ module "rg" {
 # Destination for the vault diagnostics.
 module "log_analytics" {
   source  = "libre-devops/log-analytics-workspace/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
@@ -65,9 +65,10 @@ module "log_analytics" {
   log_analytics_workspaces = { (local.law_name) = {} }
 }
 
-# Complete call: two vaults. One uses RBAC with a network allow-list and disk-encryption enablement;
-# the other uses legacy access policies (granting the caller secret access). purge_protection is off on
-# both only so the example is disposable; leave it at the default (true) for real vaults.
+# Complete call: two vaults. One uses RBAC with a network allow-list, disk-encryption enablement and
+# longer create and delete timeouts; the other uses legacy access policies (granting the caller secret
+# access). purge_protection is off on both only so the example is disposable; leave it at the default
+# (true) for real vaults.
 module "keyvault" {
   source = "../../"
 
@@ -84,6 +85,7 @@ module "keyvault" {
         bypass         = "AzureServices"
         ip_rules       = ["203.0.113.0/24"]
       }
+      timeouts = { create = "45m", delete = "45m" }
     }
     (local.kv_policies) = {
       rbac_authorization_enabled = false
@@ -102,7 +104,7 @@ module "keyvault" {
 # Ship both vaults' logs and metrics to the workspace via the diagnostic-settings module.
 module "diagnostics" {
   source  = "libre-devops/diagnostic-settings/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   log_analytics_workspace_id = module.log_analytics.workspace_ids[local.law_name]
 
@@ -116,36 +118,36 @@ module "diagnostics" {
 ## Requirements
 
 | Name | Version |
-|------|---------|
+| ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.9.0, < 2.0.0 |
-| <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) | >= 4.0.0, < 5.0.0 |
+| <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) | >= 5.0.0, < 6.0.0 |
 
 ## Providers
 
 | Name | Version |
-|------|---------|
-| <a name="provider_azurerm"></a> [azurerm](#provider\_azurerm) | >= 4.0.0, < 5.0.0 |
+| ---- | ------- |
+| <a name="provider_azurerm"></a> [azurerm](#provider\_azurerm) | >= 5.0.0, < 6.0.0 |
 
 ## Modules
 
 | Name | Source | Version |
-|------|--------|---------|
-| <a name="module_diagnostics"></a> [diagnostics](#module\_diagnostics) | libre-devops/diagnostic-settings/azurerm | ~> 4.0 |
+| ---- | ------ | ------- |
+| <a name="module_diagnostics"></a> [diagnostics](#module\_diagnostics) | libre-devops/diagnostic-settings/azurerm | ~> 5.0 |
 | <a name="module_keyvault"></a> [keyvault](#module\_keyvault) | ../../ | n/a |
-| <a name="module_log_analytics"></a> [log\_analytics](#module\_log\_analytics) | libre-devops/log-analytics-workspace/azurerm | ~> 4.0 |
-| <a name="module_rg"></a> [rg](#module\_rg) | libre-devops/rg/azurerm | ~> 4.0 |
+| <a name="module_log_analytics"></a> [log\_analytics](#module\_log\_analytics) | libre-devops/log-analytics-workspace/azurerm | ~> 5.0 |
+| <a name="module_rg"></a> [rg](#module\_rg) | libre-devops/rg/azurerm | ~> 5.0 |
 | <a name="module_tags"></a> [tags](#module\_tags) | libre-devops/tags/azurerm | ~> 4.0 |
 
 ## Resources
 
 | Name | Type |
-|------|------|
+| ---- | ---- |
 | [azurerm_client_config.current](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/client_config) | data source |
 
 ## Inputs
 
 | Name | Description | Type | Default | Required |
-|------|-------------|------|---------|:--------:|
+| ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_deployed_branch"></a> [deployed\_branch](#input\_deployed\_branch) | Git branch the deployment came from. Auto-filled in CI from TF\_VAR\_deployed\_branch. | `string` | `""` | no |
 | <a name="input_deployed_repo"></a> [deployed\_repo](#input\_deployed\_repo) | Repository URL the deployment came from. Auto-filled in CI from TF\_VAR\_deployed\_repo. | `string` | `""` | no |
 | <a name="input_loc"></a> [loc](#input\_loc) | Outfix: short Azure region code used in resource names (for example uks). | `string` | `"uks"` | no |
@@ -155,7 +157,7 @@ module "diagnostics" {
 ## Outputs
 
 | Name | Description |
-|------|-------------|
+| ---- | ----------- |
 | <a name="output_diagnostic_setting_ids"></a> [diagnostic\_setting\_ids](#output\_diagnostic\_setting\_ids) | The diagnostic setting ids shipping vault logs to the workspace. |
 | <a name="output_key_vault_ids"></a> [key\_vault\_ids](#output\_key\_vault\_ids) | Map of key vault name to resource id. |
 | <a name="output_tags"></a> [tags](#output\_tags) | The tags applied to the resources. |

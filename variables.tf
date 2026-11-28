@@ -7,6 +7,13 @@ variable "key_vaults" {
     Set rbac_authorization_enabled = false to use legacy access_policies. Set public_network_access_enabled
     = false and add a private endpoint separately for full isolation. NOTE: purge protection prevents
     deletion for the soft-delete retention period, so disposable/test vaults should set it to false.
+
+    rbac_authorization_enabled is required by azurerm 5; it defaults to true here, and null also
+    means true. network_acls.bypass takes AzureServices (the default) or None, and default_action
+    takes Allow or Deny.
+
+    timeouts sets the vault's create, read, update and delete timeouts (for example "45m"). Each key
+    left unset uses the provider's default.
   EOT
   type = map(object({
     sku_name                        = optional(string, "standard")
@@ -34,6 +41,13 @@ variable "key_vaults" {
       certificate_permissions = optional(list(string), [])
       storage_permissions     = optional(list(string), [])
     })), [])
+
+    timeouts = optional(object({
+      create = optional(string)
+      read   = optional(string)
+      update = optional(string)
+      delete = optional(string)
+    }), {})
   }))
   default = {}
 
@@ -50,6 +64,11 @@ variable "key_vaults" {
   validation {
     condition     = alltrue([for v in values(var.key_vaults) : v.network_acls == null ? true : contains(["Allow", "Deny"], v.network_acls.default_action)])
     error_message = "network_acls.default_action must be Allow or Deny."
+  }
+
+  validation {
+    condition     = alltrue([for v in values(var.key_vaults) : v.network_acls == null ? true : contains(["AzureServices", "None"], v.network_acls.bypass)])
+    error_message = "network_acls.bypass must be AzureServices or None."
   }
 }
 

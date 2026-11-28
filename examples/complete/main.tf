@@ -22,7 +22,7 @@ module "tags" {
 
 module "rg" {
   source  = "libre-devops/rg/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_groups = [{ name = local.rg_name, location = local.location, tags = module.tags.tags }]
 }
@@ -30,7 +30,7 @@ module "rg" {
 # Destination for the vault diagnostics.
 module "log_analytics" {
   source  = "libre-devops/log-analytics-workspace/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
@@ -39,9 +39,10 @@ module "log_analytics" {
   log_analytics_workspaces = { (local.law_name) = {} }
 }
 
-# Complete call: two vaults. One uses RBAC with a network allow-list and disk-encryption enablement;
-# the other uses legacy access policies (granting the caller secret access). purge_protection is off on
-# both only so the example is disposable; leave it at the default (true) for real vaults.
+# Complete call: two vaults. One uses RBAC with a network allow-list, disk-encryption enablement and
+# longer create and delete timeouts; the other uses legacy access policies (granting the caller secret
+# access). purge_protection is off on both only so the example is disposable; leave it at the default
+# (true) for real vaults.
 module "keyvault" {
   source = "../../"
 
@@ -58,6 +59,7 @@ module "keyvault" {
         bypass         = "AzureServices"
         ip_rules       = ["203.0.113.0/24"]
       }
+      timeouts = { create = "45m", delete = "45m" }
     }
     (local.kv_policies) = {
       rbac_authorization_enabled = false
@@ -76,7 +78,7 @@ module "keyvault" {
 # Ship both vaults' logs and metrics to the workspace via the diagnostic-settings module.
 module "diagnostics" {
   source  = "libre-devops/diagnostic-settings/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   log_analytics_workspace_id = module.log_analytics.workspace_ids[local.law_name]
 

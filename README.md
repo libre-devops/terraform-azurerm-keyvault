@@ -94,6 +94,26 @@ examples do.
   encryption and timeouts, one using legacy access policies), with both vaults' logs shipped to a Log
   Analytics workspace via the `diagnostic-settings` module.
 
+## Terraform policy
+
+[`policies`](./policies) holds [Terraform policies](https://developer.hashicorp.com/terraform/policy) for
+the resources this module manages. In an HCP Terraform or Terraform Enterprise policy set they check
+every plan, whichever module or resource block a resource comes from.
+
+| Policy | Resource | What it asks for |
+|--------|----------|------------------|
+| `rbac_authorization_on` | `azurerm_key_vault` | Set `rbac_authorization_enabled` to true, because with access policies a Contributor can give themselves access to the secrets. Ignore this for a vault that still needs `access_policy`. |
+| `purge_protection_on` | `azurerm_key_vault` | Set `purge_protection_enabled` to true, so that nobody can destroy a deleted vault or secret for good before the retention period ends. Ignore this for a test vault you mean to throw away. |
+| `soft_delete_kept_90_days` | `azurerm_key_vault` | Set `soft_delete_retention_days` to 90, so that a deleted vault or secret can be recovered for as long as Azure allows. Ignore this for a test vault, or for an existing vault, where Azure does not let you change it. |
+| `network_denied_by_default` | `azurerm_key_vault` | Set `default_action` to Deny in `network_acls`, or set `public_network_access_enabled` to false, so that the vault cannot be reached from every network. |
+
+They warn and never stop a run, and the module works the same without them. To use them, copy the
+folder at a release tag into the repository behind your policy set, and raise `enforcement_level` on
+the ones that should stop a run. They need Terraform 1.17 or later. `just policy` checks them with
+[`tfpolicy`](https://developer.hashicorp.com/terraform/policy/install), and the
+[Terraform policy standards](https://libredevops.org/docs/documents/terraform-policy-standards) say how
+they are written.
+
 ## Developing
 
 Local work needs **PowerShell 7+** and **[`just`](https://github.com/casey/just)**, because the recipes
@@ -104,10 +124,10 @@ just with `brew install just`, or `uv tool add rust-just` then `uv run just <rec
 Run `just` to list recipes: `just update-ldo-pwsh` (install or force-update LibreDevOpsHelpers from
 PSGallery), `just validate`, `just scan` (Trivy only), `just pwsh-analyze` (PSScriptAnalyzer only),
 `just schema-coverage` (every provider argument and block exposed; needs uv), `just plan`,
-`just apply`, `just destroy`, `just e2e`, `just test`, and `just docs` (the
-plan/apply/destroy recipes mirror the action, including the storage firewall dance; `just e2e`
-applies an example then always destroys it, defaulting to `minimal`, so nothing is left running).
-Releasing is also `just`:
+`just apply`, `just destroy`, `just e2e`, `just test`, `just policy` (the Terraform policies and
+their tests; needs tfpolicy), and `just docs` (the plan/apply/destroy recipes mirror the action,
+including the storage firewall dance; `just e2e` applies an example then always destroys it,
+defaulting to `minimal`, so nothing is left running). Releasing is also `just`:
 `just increment-release [patch|minor|major]` bumps, tags, and publishes a GitHub release, and the
 Terraform Registry picks up the tag.
 
